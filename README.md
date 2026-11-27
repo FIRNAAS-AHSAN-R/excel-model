@@ -1,8 +1,8 @@
 # AI Excel Employee
 
-**A multimodal, multilingual AI assistant for Excel data entry that never writes a single cell without human approval.**
+**A multimodal AI assistant for Excel data entry that never writes a single cell without human approval.**
 
-Users type, speak, or photograph documents. They can write in imperfect English, Tamil, Hinglish, or Tanglish. The system reads the document (printed, handwritten, multilingual), understands the existing workbook, and proposes precise row additions/updates — every field traceable to its source text on the original document. Nothing reaches the workbook until a human approves it; every write is then verified by read-back and fully audited.
+Users type or photograph documents. They can write in imperfect English, Tamil, Hinglish, or Tanglish. The system reads the document (printed, handwritten, multilingual), understands the existing workbook, and proposes precise row additions/updates — every field traceable to its source text on the original document. Nothing reaches the workbook until a human approves it; every write is then verified by read-back and fully audited.
 
 **New:** a live in-app sheet viewer — see and edit the workbook inside the app — plus 10 classic Excel features (fill series, custom lists, sort, copy, charts + PNG export, pictures, calculations, what-if, comments) as clickable tools and natural-language commands, all behind the same preview → approve → verify pipeline.
 
