@@ -36,35 +36,221 @@ Field statuses: `extracted` · `normalized` · `derived` · `missing` · `ambigu
 ## Architecture
 
 ```
-backend/app
-  core_schemas.py            FieldValue/status model, evidence, operations, bundles
-  providers/                 swap per capability:
-    llm.py                   LLMProvider (z-ai CLI / noop)
-    ocr.py                   OCRProvider: TesseractOCR, ZaiVisionOCR, MixedOCR
-    speech.py                SpeechRecognitionProvider + TTSProvider (z-ai / noop)
-    language_matrix.py       verified language/script capability matrix
-  document_intelligence/     input kind detection, preprocessing, PDF handling,
-                             classification, extraction with evidence
-  workbook/inspector.py      WorkbookInspector: sheets, columns, dtypes, records,
-                             identifiers, relationship hints, fingerprint
-  mapping/engine.py          deterministic field->column mapping + alias tables
-                             (English/Tamil/Hindi), optional LLM assist (propose only)
-  validation/validator.py    deterministic validation & normalization (dates,
-                             amounts incl. ரூ./₹/Rs., phones, emails) — no invention
-  matching/duplicates.py     duplicate detection (identifier-exact, similar-name→user)
-                             and conflict detection
-  execution/engine.py        preview/approve/apply/verify/rollback + audit
-  agent/interpreter.py       multilingual instruction -> InternalTask (LLM + fallback)
-  agent/pipeline.py          the 17-step pipeline orchestrator
-  agent/tools.py             tool registry: schemas, permissions; model never sees write tools
-  sheet_tools.py             the 10 Excel feature tools + viewer grid + direct edits
-  sheet_tool_router.py       natural-language tool intent -> tool proposals (any language)
-  api/main.py                FastAPI REST + static UI mount
-web/index.html               review UI: chat, upload, preview tables with source evidence,
-                             live sheet viewer, tool palette, approve/reject, history, audit, voice
-excel-addin/                 Office.js taskpane + manifest (same REST API)
-docs/                        API.md, LANGUAGE_MATRIX.md, demo videos + screenshots
-data/samples/                evaluation dataset (see below)
+excel-ai-agent/
+│
+├── backend/
+│   │
+│   ├── app/
+│   │   ├── __init__.py
+│   │   ├── main.py                     # FastAPI application entry point
+│   │   │
+│   │   ├── core/                       # Shared application foundations
+│   │   │   ├── __init__.py
+│   │   │   ├── config.py               # Environment/configuration
+│   │   │   ├── schemas.py              # FieldValue, Status, Evidence,
+│   │   │   │                           # Operation, OperationBundle
+│   │   │   ├── enums.py                # Shared enums and status values
+│   │   │   └── exceptions.py           # Application exceptions
+│   │   │
+│   │   ├── providers/                  # Pluggable AI/service providers
+│   │   │   ├── __init__.py
+│   │   │   ├── interfaces.py           # Provider contracts / protocols
+│   │   │   ├── llm.py                  # Z-AI CLI, NoopLLM
+│   │   │   ├── ocr.py                  # TesseractOCR, ZaiVisionOCR,
+│   │   │   │                           # MixedOCR
+│   │   │   ├── speech.py               # Speech recognition and TTS
+│   │   │   └── registry.py             # Provider selection and registration
+│   │   │
+│   │   ├── capabilities/               # Verified capability definitions
+│   │   │   ├── __init__.py
+│   │   │   └── language_matrix.py      # Language/script support matrix
+│   │   │
+│   │   ├── document_intelligence/      # Document understanding pipeline
+│   │   │   ├── __init__.py
+│   │   │   ├── detector.py             # Input type detection
+│   │   │   ├── preprocessing.py        # Image/document preprocessing
+│   │   │   ├── pdf_handler.py          # PDF extraction and handling
+│   │   │   ├── classifier.py           # Document classification
+│   │   │   ├── extractor.py            # Structured data extraction
+│   │   │   └── evidence.py             # Source evidence and traceability
+│   │   │
+│   │   ├── workbook/                   # Excel workbook understanding
+│   │   │   ├── __init__.py
+│   │   │   ├── inspector.py            # Sheets, columns, dtypes, records
+│   │   │   ├── identifiers.py         # Identifier detection
+│   │   │   ├── relationships.py        # Relationship hints
+│   │   │   └── fingerprint.py          # Workbook fingerprints
+│   │   │
+│   │   ├── mapping/                    # Intelligent field-to-column mapping
+│   │   │   ├── __init__.py
+│   │   │   ├── engine.py               # Deterministic mapping engine
+│   │   │   ├── aliases.py              # Canonical alias lookup
+│   │   │   └── languages/
+│   │   │       ├── english.py
+│   │   │       ├── tamil.py
+│   │   │       └── hindi.py
+│   │   │
+│   │   ├── validation/                 # Deterministic data validation
+│   │   │   ├── __init__.py
+│   │   │   ├── validator.py
+│   │   │   └── normalizers/
+│   │   │       ├── dates.py
+│   │   │       ├── amounts.py          # ₹, Rs., ரூ. normalization
+│   │   │       ├── phones.py
+│   │   │       ├── emails.py
+│   │   │       └── text.py
+│   │   │
+│   │   ├── matching/                   # Duplicate and conflict detection
+│   │   │   ├── __init__.py
+│   │   │   ├── duplicates.py           # Exact identifier matching
+│   │   │   ├── similarity.py           # Similar-name matching
+│   │   │   └── conflicts.py            # Conflicting field detection
+│   │   │
+│   │   ├── execution/                  # Controlled workbook execution
+│   │   │   ├── __init__.py
+│   │   │   ├── engine.py               # Execution orchestrator
+│   │   │   ├── preview.py              # Preview proposed changes
+│   │   │   ├── approval.py             # User approval handling
+│   │   │   ├── apply.py                # Apply approved operations
+│   │   │   ├── verify.py               # Verify applied operations
+│   │   │   ├── rollback.py             # Undo / restoration
+│   │   │   └── audit.py                # Execution audit records
+│   │   │
+│   │   ├── agent/                      # AI agent orchestration
+│   │   │   ├── __init__.py
+│   │   │   ├── interpreter.py          # Natural language → InternalTask
+│   │   │   ├── pipeline.py             # 17-step pipeline orchestrator
+│   │   │   ├── tools.py                # Tool registry, schemas, permissions
+│   │   │   └── task.py                 # InternalTask definitions
+│   │   │
+│   │   ├── excel/                      # Excel feature implementation
+│   │   │   ├── __init__.py
+│   │   │   ├── sheet_tools.py          # 10 Excel feature tools
+│   │   │   ├── tool_router.py          # Natural language → tool proposals
+│   │   │   ├── viewer.py               # Spreadsheet viewer grid
+│   │   │   └── direct_edits.py         # Direct edit operations
+│   │   │
+│   │   ├── api/                        # REST API layer
+│   │   │   ├── __init__.py
+│   │   │   ├── router.py               # Main API router
+│   │   │   ├── dependencies.py          # Shared API dependencies
+│   │   │   └── routes/
+│   │   │       ├── health.py
+│   │   │       ├── documents.py
+│   │   │       ├── workbooks.py
+│   │   │       ├── tasks.py
+│   │   │       ├── tools.py
+│   │   │       ├── operations.py
+│   │   │       ├── history.py
+│   │   │       └── audit.py
+│   │   │
+│   │   ├── services/                   # Cross-module business workflows
+│   │   │   ├── __init__.py
+│   │   │   ├── document_service.py
+│   │   │   ├── workbook_service.py
+│   │   │   └── task_service.py
+│   │   │
+│   │   └── repositories/               # Persistence and data access
+│   │       ├── __init__.py
+│   │       ├── workbook_repository.py
+│   │       ├── task_repository.py
+│   │       └── audit_repository.py
+│   │
+│   ├── tests/
+│   │   ├── unit/
+│   │   │   ├── test_mapping.py
+│   │   │   ├── test_validation.py
+│   │   │   ├── test_matching.py
+│   │   │   ├── test_workbook_inspector.py
+│   │   │   └── test_document_intelligence.py
+│   │   │
+│   │   ├── integration/
+│   │   │   ├── test_pipeline.py
+│   │   │   ├── test_execution.py
+│   │   │   └── test_api.py
+│   │   │
+│   │   └── evaluation/
+│   │       ├── test_language_support.py
+│   │       ├── test_extraction_accuracy.py
+│   │       └── test_mapping_accuracy.py
+│   │
+│   ├── requirements.txt
+│   ├── pyproject.toml
+│   └── .env.example
+│
+├── web/                                # Browser-based review interface
+│   ├── index.html
+│   ├── assets/
+│   │   ├── css/
+│   │   ├── js/
+│   │   ├── images/
+│   │   └── icons/
+│   │
+│   └── README.md
+│
+├── excel-addin/                        # Microsoft Excel integration
+│   ├── src/
+│   │   ├── taskpane/
+│   │   │   ├── taskpane.html
+│   │   │   ├── taskpane.ts
+│   │   │   └── taskpane.css
+│   │   │
+│   │   ├── services/
+│   │   │   └── api-client.ts
+│   │   │
+│   │   └── commands/
+│   │       └── commands.ts
+│   │
+│   ├── manifest.xml
+│   ├── package.json
+│   └── README.md
+│
+├── data/                               # Evaluation and sample datasets
+│   └── samples/
+│       ├── documents/
+│       │   ├── english/
+│       │   ├── tamil/
+│       │   └── hindi/
+│       │
+│       ├── workbooks/
+│       │   ├── simple/
+│       │   ├── complex/
+│       │   └── multilingual/
+│       │
+│       ├── expected/
+│       │   ├── extraction/
+│       │   ├── mapping/
+│       │   └── validation/
+│       │
+│       └── dataset_manifest.json
+│
+├── docs/                               # Project documentation
+│   ├── ARCHITECTURE.md
+│   ├── API.md
+│   ├── LANGUAGE_MATRIX.md
+│   ├── PIPELINE.md
+│   ├── PROVIDERS.md
+│   ├── EXECUTION_SAFETY.md
+│   ├── EVALUATION.md
+│   ├── screenshots/
+│   └── videos/
+│
+├── scripts/
+│   ├── run_server.py
+│   ├── run_evaluation.py
+│   ├── prepare_samples.py
+│   └── benchmark.py
+│
+├── storage/                            # Runtime files (not committed)
+│   ├── uploads/
+│   ├── processed/
+│   ├── temporary/
+│   └── backups/
+│
+├── .gitignore
+├── README.md
+├── LICENSE
+└── docker-compose.yml
 ```
 
 ## The 17-step pipeline
