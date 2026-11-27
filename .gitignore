@@ -1,0 +1,28 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- Local app state (NEVER commit: contains runtime data, uploads, backups) ---
+backend/.env
+backend/data/app.sqlite3
+backend/data/uploads/
+backend/data/workbooks/
+backend/data/backups/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# --- Keep the sample dataset & docs assets (they ARE part of the repo) ---
+!data/samples/
+!docs/assets/

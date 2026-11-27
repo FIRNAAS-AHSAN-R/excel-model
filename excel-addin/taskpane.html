@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Excel Employee — Taskpane</title>
+<!-- Office.js: live Excel operations (Phase 1 target environment).
+     The add-in proxies to the same REST API as the web UI; when running
+     inside Excel, workbook context (active sheet, selection) is read via
+     Office.js and sent along with the instruction so the backend maps
+     onto the real sheet. -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+:root{--panel:#f7f8fa;--line:#d8dce6;--text:#1c2333;--accent:#2f6ae0;--ok:#12805c;--bad:#c93742}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:#fff;color:var(--text)}
+header{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
+.logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#4f8cff,#7c5cff);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:800}
+h1{font-size:13px;margin:0}
+main{padding:12px}
+.sec{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px;background:var(--panel)}
+.sec h2{font-size:11px;margin:0 0 6px;text-transform:uppercase;letter-spacing:.05em;color:#5a6272}
+input[type=text],textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:7px 9px;font:inherit}
+button{cursor:pointer;font:inherit;border:0;border-radius:6px;padding:7px 12px;background:var(--accent);color:#fff;font-weight:600}
+button.ghost{background:#fff;border:1px solid var(--line);color:var(--text);font-weight:400}
+button.ok{background:var(--ok)}button.bad{background:var(--bad)}
+.msg{margin:8px 0;padding:8px 10px;border-radius:6px;background:var(--panel);border:1px solid var(--line);font-size:12.5px}
+.msg.warn{border-color:#e3b341;background:#fdf6e3}
+table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}
+th,td{border:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+th{background:#eef1f6}
+.pill{font-size:10px;padding:1px 6px;border-radius:99px;font-family:ui-monospace,monospace}
+.pill.extracted{background:#d8f3e8;color:var(--ok)}
+.pill.review{background:#fde8e8;color:var(--bad)}
+.pill.normalized{background:#e3edff;color:var(--accent)}
+#files{display:none}
+label.up{display:block;border:1px dashed var(--line);border-radius:6px;padding:8px;text-align:center;cursor:pointer;color:#5a6272}
+</style>
+</head>
+<body>
+<header><div class="logo">XL</div><h1>AI Excel Employee</h1></header>
+<main>
+  <div class="sec">
+    <h2>Attach document</h2>
+    <label class="up" for="files">Choose image / PDF / CSV…</label>
+    <input type="file" id="files" multiple accept=".jpg,.jpeg,.png,.webp,.tif,.tiff,.pdf,.csv,.txt,.docx">
+    <div id="docstatus"></div>
+  </div>
+  <div class="sec">
+    <h2>Instruction (any language)</h2>
+    <textarea id="instruction" rows="3" placeholder="e.g. Indha photo la irukura details ah customer sheet la add pannu"></textarea>
+    <div style="margin-top:8px;display:flex;gap:6px">
+      <button id="run">Prepare changes</button>
+      <button class="ghost" id="ctx">Use active sheet</button>
+    </div>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+const API = 'http://localhost:8100';   // backend base URL (configurable)
+let docs = [], activeSheet = null;
+
+Office.onReady(() => {
+  try { activeSheet = Excel.run(async ctx => (await ctx.workbook.worksheets.getActiveWorksheet()).load('name')); } catch(e){}
+});
+
+document.getElementById('files').onchange = async e => {
+  for (const f of e.target.files) {
+    const fd = new FormData(); fd.append('file', f);
+    try {
+      const u = await fetch(API+'/api/documents/upload',{method:'POST',body:fd}).then(r=>r.json());
+      const x = await fetch(API+`/api/documents/${u.doc_id}/extract`,{method:'POST'}).then(r=>r.json());
+      docs.push({id:u.doc_id,name:f.name,extract:x});
+      document.getElementById('docstatus').innerHTML =
+        docs.map(d=>`<div class="msg">📄 ${d.name} — ${d.extract.document_type||'?'} (${d.extract.lines?.length||0} lines)</div>`).join('');
+    } catch(err){ document.getElementById('docstatus').innerHTML = `<div class="msg warn">Upload failed: ${err}</div>`; }
+  }
+};
+
+document.getElementById('ctx').onclick = async () => {
+  await Excel.run(async ctx => {
+    const ws = ctx.workbook.worksheets.getActiveWorksheet();
+    ws.load('name'); await ctx.sync();
+    activeSheet = ws.name;
+    document.getElementById('out').innerHTML = `<div class="msg">Active sheet: ${activeSheet}</div>`;
+  });
+};
+
+document.getElementById('run').onclick = async () => {
+  const text = document.getElementById('instruction').value.trim();
+  if (!text) return;
+  if (activeSheet) text = text; // instruction may already name the sheet
+  const fd = new FormData();
+  fd.append('message', text);
+  fd.append('doc_ids', docs.map(d=>d.id).join(','));
+  fd.append('run','true');
+  const out = document.getElementById('out');
+  out.innerHTML = '<div class="msg">Working… (extraction → mapping → validation → preview)</div>';
+  try {
+    const r = await fetch(API+'/api/chat',{method:'POST',body:fd}).then(r=>r.json());
+    if (r.type === 'clarification') {
+      out.innerHTML = `<div class="msg warn">${r.question||'Please clarify.'}</div>`;
+    } else if (r.type === 'preview') {
+      renderPreview(r, out);
+    } else {
+      out.innerHTML = `<div class="msg">Understood: ${r.task.intent}. Attach a document or workbook.</div>`;
+    }
+  } catch(e){ out.innerHTML = `<div class="msg warn">Backend unreachable at ${API}: ${e}</div>`; }
+};
+
+function renderPreview(r, out){
+  const p = r.preview;
+  const warn = (p.warnings||[]).map(w=>`<div class="msg warn">${esc(w)}</div>`).join('');
+  const ops = (p.operations||[]).map(op=>`
+    <table><tr><th>Field</th><th>Value</th><th>Status</th></tr>
+    ${op.values.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(String(v.value??''))}</td>
+    <td><span class="pill ${v.status==='extracted'?'extracted':v.status==='normalized'?'normalized':'review'}">${v.status}</span></td></tr>`).join('')}
+    </table>`).join('');
+  out.innerHTML = `${warn}
+    <div class="sec"><h2>Proposed changes — approve to write</h2>${ops||'<div class="msg">No writable fields: missing, unmapped or flagged for review.</div>'}
+    <div style="display:flex;gap:6px;margin-top:8px">
+      <button class="ok" onclick="doApprove('${r.task_id}','${p.approval_token}')">Approve &amp; write</button>
+      <button class="bad" onclick="doReject('${r.task_id}')">Reject</button>
+    </div></div>`;
+  window._r = r;
+}
+async function doApprove(taskId, token){
+  const fd = new FormData(); fd.append('token', token);
+  const res = await fetch(`${API}/api/preview/${taskId}/approve`,{method:'POST',body:fd}).then(r=>r.json());
+  document.getElementById('out').innerHTML = res.success
+    ? `<div class="msg">✅ Written &amp; verified (${res.executed_ops.length} ops). Open the workbook to see the new rows.</div>`
+    : `<div class="msg warn">⚠ ${res.message||'failed'}</div>`;
+}
+async function doReject(taskId){
+  await fetch(`${API}/api/preview/${taskId}/reject`,{method:'POST'});
+  document.getElementById('out').innerHTML = `<div class="msg">Rejected. Nothing was written.</div>`;
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+</script>
+</body>
+</html>

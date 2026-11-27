@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Excel Employee</title>
+<style>
+:root{
+  --bg:#0f1117;--panel:#171a23;--panel2:#1e222e;--line:#2a2f3d;
+  --text:#e8eaf0;--muted:#9aa0b0;--accent:#4f8cff;--accent2:#2f6ae0;
+  --ok:#3ecf8e;--warn:#f0b429;--bad:#e5484d;--chip:#232838;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+header{display:flex;align-items:center;gap:14px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(15,17,23,.92);backdrop-filter:blur(6px);z-index:5}
+header .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--accent),#7c5cff);display:grid;place-items:center;font-weight:800;color:#fff}
+header h1{font-size:16px;margin:0}header p{margin:0;font-size:12px;color:var(--muted)}
+header .spacer{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px}
+main{display:grid;grid-template-columns:340px 1fr 320px;gap:14px;padding:14px;max-width:1700px;margin:0 auto;height:calc(100vh - 62px)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;overflow:hidden}
+.panel h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0;padding:12px 14px 8px}
+.scroll{overflow-y:auto;flex:1;padding:0 14px 14px}
+@media(max-width:1100px){main{grid-template-columns:1fr;height:auto}}
+/* chat */
+#chat{display:flex;flex-direction:column}
+#msgs{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-height:120px}
+.msg{max-width:86%;padding:9px 13px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+.msg.user{align-self:flex-end;background:var(--accent2);color:#fff;border-bottom-right-radius:3px}
+.msg.bot{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:3px}
+.msg.bot .src{font-size:11px;color:var(--muted);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+form#chatform{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+input#chatinput{flex:1;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px 12px;font-size:14px;outline:none}
+button{cursor:pointer;font:inherit}
+.btn{background:var(--accent2);color:#fff;border:0;border-radius:9px;padding:9px 14px;font-size:13px;font-weight:600}
+.btn:hover{background:var(--accent)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn.small{padding:5px 9px;font-size:12px}
+.btn.ok{background:var(--ok);color:#06281a}.btn.bad{background:var(--bad)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+/* upload tiles */
+.up{border:1px dashed var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:var(--panel2)}
+.up .t{font-size:12px;color:var(--muted);margin-bottom:8px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted);font-size:13px;cursor:pointer;transition:.15s}
+.drop.hover{border-color:var(--accent);color:var(--text)}
+.docrow{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--panel2);border-radius:8px;margin-top:8px;font-size:13px}
+.docrow .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.docrow img{width:44px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.tag{font-size:10px;padding:2px 8px;border-radius:99px;background:var(--chip);color:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.tag.ok{color:var(--ok);border-color:var(--ok)}.tag.warn{color:var(--warn);border-color:var(--warn)}
+.tag.bad{color:var(--bad);border-color:var(--bad)}
+/* preview tables */
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 9px;border:1px solid var(--line);text-align:left;vertical-align:top}
+th{background:var(--panel2);font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+td .raw{color:var(--muted);font-size:11px}
+tr.flag td{background:rgba(240,180,41,.07)}
+.evidence{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.evidence .q{color:var(--accent);font-style:italic}
+.status-pill{font-size:10px;padding:1px 7px;border-radius:99px;font-family:var(--mono)}
+.status-pill.extracted{background:rgba(62,207,142,.15);color:var(--ok)}
+.status-pill.normalized{background:rgba(79,140,255,.15);color:var(--accent)}
+.status-pill.missing,.status-pill.unreadable,.status-pill.ambiguous,.status-pill.conflict{background:rgba(229,72,77,.15);color:var(--bad)}
+.ops{margin:10px 0}
+.callout{border-left:3px solid var(--warn);background:rgba(240,180,41,.06);padding:10px 12px;border-radius:6px;font-size:13px;margin:10px 0}
+.callout.bad{border-color:var(--bad);background:rgba(229,72,77,.06)}
+.callout.ok{border-color:var(--ok);background:rgba(62,207,142,.06)}
+details{border:1px solid var(--line);border-radius:8px;margin:8px 0;background:var(--panel2)}
+details summary{cursor:pointer;padding:9px 12px;font-size:13px;color:var(--muted)}
+details .body{padding:0 12px 12px;overflow-x:auto}
+audio{width:100%;height:34px}
+#mic{border-radius:99px;width:42px;height:42px;background:var(--bad);color:#fff;border:0;display:grid;place-items:center}
+#mic.rec{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(229,72,77,.25)}}
+label{font-size:12px;color:var(--muted)}
+select,input[type=text],input[type=number]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:13px;max-width:100%}
+.hist{font-size:12.5px;border-left:2px solid var(--line);padding:4px 0 4px 10px;margin:6px 0}
+.hist b{color:var(--text)}.hist span{color:var(--muted)}
+code{font-family:var(--mono);font-size:11px;background:var(--chip);padding:1px 5px;border-radius:4px}
+.fieldrow{display:flex;gap:6px;align-items:center;margin:4px 0;flex-wrap:wrap}
+.fieldrow input{background:var(--chip);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 8px;font-size:12.5px;flex:1;min-width:120px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:50;display:none;max-width:90vw}
+
+/* ============ SHEET VIEWER (center-bottom) ============ */
+#sheetzone{border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#sheetzone .sheetbar{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel)}
+#sheettabs{display:flex;gap:4px;overflow-x:auto;max-width:100%;flex-wrap:wrap}
+.sTab{padding:4px 10px;font-size:12px;border-radius:7px;background:var(--panel2);border:1px solid var(--line);color:var(--muted);cursor:pointer;white-space:nowrap}
+.sTab.on{background:var(--accent2);color:#fff;border-color:var(--accent)}
+#gridwrap{overflow:auto;flex:1;min-height:220px;max-height:46vh;position:relative;background:#0d0f14}
+#grid{border-collapse:collapse;font-size:12.5px;table-layout:fixed}
+#grid th{position:sticky;background:var(--panel2);color:var(--muted);font-weight:500;border:1px solid var(--line);min-width:86px;max-width:160px;padding:3px 6px;text-align:center;font-size:11px}
+#grid th.corner{position:sticky;left:0;z-index:3;min-width:40px}
+#grid th.rh{position:sticky;left:0;z-index:2;min-width:40px}
+#grid td{border:1px solid #23283815;border:1px solid #262b36;padding:2px 6px;min-width:86px;max-width:160px;height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:cell;background:#151922;color:var(--text);position:relative}
+#grid td.blank{background:#111420}
+#grid td.sel{outline:2px solid var(--accent);outline-offset:-2px;background:#1b2436}
+#grid td.num{text-align:right;font-variant-numeric:tabular-nums}
+#grid td .cmMark{position:absolute;top:0;right:0;width:0;height:0;border-style:solid;border-width:0 7px 7px 0;border-color:transparent var(--warn) transparent transparent}
+#grid td .cmPop{display:none;position:absolute;z-index:8;background:var(--panel2);border:1px solid var(--warn);color:var(--text);padding:6px 9px;border-radius:6px;font-size:11px;max-width:230px;white-space:normal;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+#grid td:hover .cmPop{display:block}
+#grid td input.cellEdit{width:100%;height:100%;border:0;background:#0d1424;color:var(--text);outline:2px solid var(--accent);font:inherit;padding:0}
+.fmtbar{display:flex;gap:6px;padding:6px 8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);background:var(--panel)}
+.fmtbar .swatch{width:22px;height:22px;border-radius:5px;border:1px solid var(--line);cursor:pointer}
+.fmtbar .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.fmtbar label{display:flex;gap:5px;align-items:center}
+.fmtbar select{padding:3px 6px}
+#selinfo{font-size:11.5px;color:var(--muted);font-family:var(--mono);flex:1;min-width:120px;text-align:right}
+/* tool palette */
+#toolsbar{display:flex;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);flex-wrap:wrap;background:var(--panel)}
+.toolbtn{display:flex;align-items:center;gap:5px;padding:5px 10px;font-size:12px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);color:var(--text);cursor:pointer;white-space:nowrap}
+.toolbtn:hover{border-color:var(--accent);background:#223}
+.toolbtn .ico{font-size:13px}
+/* dialogs */
+.dlgback{position:fixed;inset:0;background:rgba(5,7,12,.7);z-index:40;display:flex;align-items:center;justify-content:center;padding:18px}
+.dlg{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;width:min(460px,94vw);max-height:90vh;overflow-y:auto}
+.dlg h3{margin:0 0 4px;font-size:15px}
+.dlg .sub{font-size:12px;color:var(--muted);margin-bottom:12px}
+.dlg .row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap;align-items:center}
+.dlg .row label{min-width:86px}
+.dlg .row input,.dlg .row select{flex:1;min-width:120px}
+.dlg .btns{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+.colorGrid{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.colorGrid .sw{width:26px;height:26px;border-radius:6px;border:1px solid rgba(255,255,255,.15);cursor:pointer}
+.colorGrid .sw:hover{transform:scale(1.12)}
+.toolpreview{border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:10px;margin-top:10px;max-height:34vh;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">XL</div>
+  <div><h1>AI Excel Employee</h1><p>Multimodal · Multilingual · Human-approved writes · Live sheet view</p></div>
+  <div class="spacer"></div>
+  <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)">
+    <span><span class="dot" id="healthdot"></span><span id="health">checking…</span></span>
+  </div>
+</header>
+<main>
+  <!-- LEFT: inputs -->
+  <section class="panel" id="left">
+    <h2>1 · Attach inputs</h2>
+    <div class="scroll">
+      <div class="up"><div class="t">Excel workbook (destination)</div>
+        <div class="drop" id="dropwb">Drop <b>.xlsx</b> here or click</div>
+        <input type="file" id="filewb" accept=".xlsx" hidden>
+        <div id="wbinfo" style="font-size:12.5px;margin-top:8px"></div>
+      </div>
+      <div class="up"><div class="t">Documents &amp; photos (jpg png webp tiff pdf)</div>
+        <div class="drop" id="dropdoc">Drop files or click to choose</div>
+        <input type="file" id="filedoc" multiple accept=".jpg,.jpeg,.png,.webp,.tif,.tiff,.pdf,.csv,.txt,.docx" hidden>
+        <div id="doclist"></div>
+      </div>
+      <div class="up"><div class="t">Excel feature tools — click one, then confirm</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <button class="toolbtn" data-tool="fill_series"><span class="ico">⏬</span>Fill series</button>
+          <button class="toolbtn" data-tool="custom_list"><span class="ico">≡</span>Custom list</button>
+          <button class="toolbtn" data-tool="sort"><span class="ico">↕</span>Sort</button>
+          <button class="toolbtn" data-tool="copy"><span class="ico">⧉</span>Copy range</button>
+          <button class="toolbtn" data-tool="chart"><span class="ico">📊</span>Chart</button>
+          <button class="toolbtn" data-tool="chart_export"><span class="ico">🖼</span>Export PNG</button>
+          <button class="toolbtn" data-tool="graphics"><span class="ico">🖼</span>Insert picture</button>
+          <button class="toolbtn" data-tool="calculate"><span class="ico">Σ</span>Calculate</button>
+          <button class="toolbtn" data-tool="what_if"><span class="ico">🧪</span>What-if</button>
+          <button class="toolbtn" data-tool="comment"><span class="ico">💬</span>Comment</button>
+          <button class="toolbtn" data-tool="color"><span class="ico">🎨</span>Colour cells</button>
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:8px">Each tool acts on your grid selection (or asks) and shows a preview before writing. Or just type: “sort by Amount”, “sum B2:B10”, “pachai colour for selection”.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CENTER: chat + preview + SHEET VIEWER -->
+  <section class="panel" id="chat">
+    <h2>2 · Tell me what to do (any language)</h2>
+    <div id="msgs"><div class="msg bot">Vanakkam! I read documents, photos and voice, and update your Excel — but I never write anything until you approve it.<br><br>Try: “Indha photo la irukura details ah customer excel la add pannu. Already customer irundha update pannu.”<br>You can also select cells in the sheet below and just tell me what to do with them.</div></div>
+    <div id="previewzone"></div>
+    <form id="chatform" autocomplete="off" style="display:none"></form>
+    <form id="chatform2" autocomplete="off">
+      <button type="button" id="mic" title="Record voice instruction">●</button>
+      <input id="chatinput" placeholder="Type the instruction…" autocomplete="off">
+      <button class="btn" id="send">Send</button>
+    </form>
+
+    <!-- live sheet viewer -->
+    <div id="sheetzone">
+      <div id="toolsbar"></div>
+      <div class="fmtbar">
+        <label><input type="checkbox" id="boldToggle"> <b>B</b></label>
+        <select id="fillColor" title="Cell colour">
+          <option value="">fill…</option>
+          <option value="FFD966">yellow</option><option value="00B050">green</option>
+          <option value="4472C4">blue</option><option value="ED7D31">orange</option>
+          <option value="FFC0CB">pink</option><option value="A6A6A6">grey</option>
+          <option value="FF0000">red</option><option value="FFFFFF">white</option>
+        </select>
+        <select id="fontColor" title="Text colour">
+          <option value="">text…</option>
+          <option value="FF0000">red</option><option value="00B050">green</option>
+          <option value="4472C4">blue</option><option value="000000">black</option>
+          <option value="FFD966">yellow</option>
+        </select>
+        <button class="btn ghost small" id="applyFmt">Apply to selection</button>
+        <button class="btn ghost small" id="addCommentBtn">💬 Note</button>
+        <span id="selinfo">no selection</span>
+      </div>
+      <div class="sheetbar">
+        <div id="sheettabs"></div>
+        <div class="spacer" style="flex:1"></div>
+        <button class="btn ghost small" id="gridrefresh">↻</button>
+        <button class="btn ghost small" id="gridnewrow">+ row</button>
+        <button class="btn ghost small" id="dlgrid">⬇ xlsx</button>
+      </div>
+      <div id="gridwrap"><table id="grid"></table></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: history -->
+  <section class="panel">
+    <h2>3 · History &amp; audit</h2>
+    <div class="scroll" id="histzone"></div>
+  </section>
+</main>
+<div id="toast"></div>
+<audio id="player" controls style="display:none;position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:60"></audio>
+<div id="dlgzone"></div>
+
+<script>
+const API = location.origin;
+const state = { docs:[], wb:null, wbSummary:null, lastPreview:null,
+  grid:null, activeSheet:null, selection:new Set(), anchor:null, dialog:null };
+const $ = s=>document.querySelector(s);
+
+function toast(t){const el=$('#toast');el.textContent=t;el.style.display='block';setTimeout(()=>el.style.display='none',2600)}
+function say(text,src){const d=document.createElement('div');d.className='msg bot';d.textContent=text;if(src){const s=document.createElement('div');s.className='src';s.textContent=src;d.appendChild(s)}$('#msgs').appendChild(d);$('#msgs').scrollTop=1e9}
+function userSay(text){const d=document.createElement('div');d.className='msg user';d.textContent=text;$('#msgs').appendChild(d);$('#msgs').scrollTop=1e9}
+
+async function post(url,form){const r=await fetch(url,{method:'POST',body:form});if(!r.ok){let m=r.statusText;try{m=(await r.json()).detail||m}catch{}throw new Error(m)}return r.json()}
+async function get(url){const r=await fetch(url);if(!r.ok)throw new Error(r.statusText);return r.json()}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+// health
+(async()=>{try{const h=await get(API+'/api/health');$('#health').textContent='backend ok ('+h.llm_provider+'/'+h.ocr_provider+')'}catch(e){$('#health').textContent='backend offline';$('#healthdot').style.background='var(--bad)'}})();
+
+// uploads
+function bindDrop(dropEl,inputEl,onFiles){
+  dropEl.onclick=()=>inputEl.click();
+  dropEl.ondragover=e=>{e.preventDefault();dropEl.classList.add('hover')};
+  dropEl.ondragleave=()=>dropEl.classList.remove('hover');
+  dropEl.ondrop=e=>{e.preventDefault();dropEl.classList.remove('hover');onFiles(e.dataTransfer.files)};
+  inputEl.onchange=()=>onFiles(inputEl.files);
+}
+bindDrop($('#dropwb'),$('#filewb'),fs=>{if(fs.length)uploadWorkbook(fs[0])});
+bindDrop($('#dropdoc'),$('#filedoc'),fs=>{[...fs].forEach(uploadDocument)});
+
+async function uploadWorkbook(file){
+  const fd=new FormData();fd.append('file',file);
+  try{
+    const r=await post(API+'/api/workbook/upload',fd);
+    state.wb=r;state.wbSummary=r.summary;
+    const sheets=r.summary.sheets.map(s=>`${s.name} (${s.record_count} rows)`).join(' · ');
+    $('#wbinfo').innerHTML=`<b>${esc(file.name)}</b><br><span style="color:var(--muted)">${esc(sheets)}</span>`;
+    say(`Workbook loaded: ${file.name}. Sheets: ${sheets}. The live sheet view is below — click cells to select, double-click to edit. I never write without your approval.`,'workbook inspection');
+    await loadGrid(); loadHistory();
+  }catch(e){toast('Workbook upload failed: '+e.message)}
+}
+
+async function uploadDocument(file){
+  const fd=new FormData();fd.append('file',file);
+  try{
+    const u=await post(API+'/api/documents/upload',fd);
+    const e=await post(API+`/api/documents/${u.doc_id}/extract`,new FormData());
+    state.docs.push({id:u.doc_id,name:file.name,url:API+`/api/documents/${u.doc_id}/image`,extract:e});
+    renderDocs();
+    say(`Extracted ${file.name}: ${e.lines?.length||0} lines via ${e.ocr_provider}. Type: ${e.document_type}. Ask me to add it to the workbook.`+(e.warnings?.length?` ⚠ ${e.warnings[0]}`:''),'document intelligence');
+    loadHistory();
+  }catch(err){toast('Extraction failed: '+err.message)}
+}
+
+function renderDocs(){
+  const list=$('#doclist');list.innerHTML='';
+  state.docs.forEach(d=>{
+    const row=document.createElement('div');row.className='docrow';
+    row.innerHTML=`<img src="${d.url}" alt=""><span class="name">${esc(d.name)}</span>
+      <span class="tag ${d.extract.document_type?.value==='invoice'?'ok':''}">${d.extract.document_type?.value||'?'}</span>
+      <button class="btn ghost small rm">✕</button>`;
+    row.querySelector('.rm').onclick=()=>{state.docs=state.docs.filter(x=>x.id!==d.id);renderDocs()};
+    list.appendChild(row);
+  });
+  const names=state.docs.map(d=>d.name.split('.')[0]);
+  $('#attached')?.remove?.();
+}
+
+// ================= SHEET GRID =================
+async function loadGrid(sheet){
+  try{
+    const g=await get(API+'/api/sheet/grid'+(sheet?`?sheet=${encodeURIComponent(sheet)}`:''));
+    state.grid=g;state.activeSheet=g.active;state.selection.clear();state.anchor=null;
+    renderTabs();renderGrid();
+  }catch(e){ $('#grid').innerHTML='<div style="padding:14px;color:var(--muted);font-size:13px">Sheet view appears after a workbook is uploaded.</div>' }
+}
+function renderTabs(){
+  const z=$('#sheettabs');z.innerHTML='';
+  (state.grid?.sheets||[]).forEach(s=>{
+    const b=document.createElement('button');b.className='sTab'+(s===state.activeSheet?' on':'');b.textContent=s;
+    b.onclick=()=>loadGrid(s);
+    z.appendChild(b);
+  });
+}
+function renderGrid(){
+  const g=state.grid;if(!g)return;
+  const map={};
+  (g.cells||[]).forEach(c=>{map[c.r+'_'+c.c]=c});
+  const maxR=Math.min((g.max_row||20)+2,(g.header_row||1)+60);
+  const maxC=Math.min((g.max_col||8)+1,14);
+  let html='<tr><th class="corner"></th>';
+  for(let c=1;c<=maxC;c++)html+=`<th>${colName(c)}</th>`;
+  html+='</tr>';
+  for(let r=1;r<=maxR;r++){
+    html+=`<tr><th class="rh">${r}</th>`;
+    for(let c=1;c<=maxC;c++){
+      const d=map[r+'_'+c];
+      const ref=colName(c)+r;
+      const cls=[];let inner='';
+      if(d){
+        if(d.fill)cls.push('fill');if(d.b)cls.push('bold');if(d.fc)cls.push('fc');
+        if(typeof d.v==='number')cls.push('num');
+        if(d.f)cls.push('fml');
+        inner=esc(d.v);
+        if(d.cm)inner+=`<div class="cmMark"></div><div class="cmPop">💬 ${esc(d.cm)}</div>`;
+      } else cls.push('blank');
+      html+=`<td data-ref="${ref}" data-r="${r}" data-c="${c}" class="${cls.join(' ')}"${d?.fill?` style="background:#${d.fill}"`:''}${d?.fc?` style="${d.fill?'':'background:#151922;'}color:#${d.fc}"`:''}>${inner}</td>`;
+    }
+    html+='</tr>';
+  }
+  const grid=$('#grid');grid.innerHTML=html;
+  // interactions
+  grid.querySelectorAll('td').forEach(td=>{
+    td.onclick=()=>{ if(state.editing)return; selectCell(td) };
+    td.ondblclick=()=>startEdit(td);
+  });
+  updateSelInfo();
+}
+function colName(c){let s='';while(c>0){const m=(c-1)%26;s=String.fromCharCode(65+m)+s;c=(c-1-m)/26}return s}
+function selectCell(td){
+  if(!td.dataset.ref)return;
+  if(state.anchor && event && event.shiftKey){
+    // range select from anchor
+    const a=parseRef(state.anchor),b=parseRef(td.dataset.ref);
+    state.selection.clear();
+    for(let r=Math.min(a.r,b.r);r<=Math.max(a.r,b.r);r++)
+      for(let c=Math.min(a.c,b.c);c<=Math.max(a.c,b.c);c++)
+        state.selection.add(colName(c)+r);
+  } else {
+    state.anchor=td.dataset.ref;
+    if(state.selection.has(td.dataset.ref)&&state.selection.size===1){state.selection.clear()}
+    else if(!state.selection.has(td.dataset.ref))state.selection.add(td.dataset.ref);
+  }
+  paintSelection();
+}
+function parseRef(ref){const m=/^([A-Z]+)(\d+)$/.exec(ref);const c=colNum(m[1]);return {r:+m[2],c}}
+function colNum(s){let n=0;for(const ch of s)n=n*26+(ch.charCodeAt(0)-64);return n}
+function paintSelection(){
+  $('#grid').querySelectorAll('td').forEach(td=>td.classList.toggle('sel',state.selection.has(td.dataset.ref)));
+  updateSelInfo();
+}
+function updateSelInfo(){
+  const n=state.selection.size;
+  $('#selinfo').textContent = n? (n===1? state.selection.values().next().value : `${n} cells: ${selRange()}`) : 'no selection';
+}
+function selRange(){
+  if(!state.selection.size)return null;
+  const refs=[...state.selection].map(parseRef);
+  const r1=Math.min(...refs.map(p=>p.r)),r2=Math.max(...refs.map(p=>p.r));
+  const c1=Math.min(...refs.map(p=>p.c)),c2=Math.max(...refs.map(p=>p.c));
+  return `${colName(c1)}${r1}:${colName(c2)}${r2}`;
+}
+// click-to-edit
+let editing=false;
+function startEdit(td){
+  const ref=td.dataset.ref;if(!ref)return;
+  if(state.selection.size>1)return; // multi-cell: no inline edit
+  editing=true;
+  // capture from the grid model, NOT td.textContent (comment popups pollute it)
+  const cell=state.grid.cells.find(c=>colName(c.c)+c.r===ref);
+  const cur=cell? String(cell.v ?? ''):'';
+  td.innerHTML=`<input class="cellEdit" value="${esc(cur)}">`;
+  const inp=td.querySelector('input');inp.focus();inp.select();
+  const done=async(commit)=>{
+    const nv=inp.value;editing=false;
+    if(commit && nv!==cur){
+      try{
+        const fd=new FormData();fd.append('sheet',state.activeSheet);fd.append('ref',ref);fd.append('value',nv);
+        const r=await post(API+'/api/sheet/cell',fd);
+        if(!r.verified)toast('Warning: read-back mismatch');
+        await loadGrid(state.activeSheet);
+        toast(`${ref} → ${nv}  (backed up + audited)`);
+      }catch(e){toast('Edit rejected: '+e.message);renderGrid()}
+    } else { renderGrid(); }
+  };
+  inp.onblur=()=>done(false);
+  inp.onkeydown=e=>{
+    if(e.key==='Enter'){e.preventDefault();done(true)}
+    if(e.key==='Escape'){e.preventDefault();inp.onblur=null;renderGrid()}
+    e.stopPropagation();
+  };
+}
+// formatting toolbar
+$('#applyFmt').onclick=async()=>{
+  if(!state.selection.size)return toast('Select cells in the grid first (click / shift-click)');
+  const fd=new FormData();
+  fd.append('sheet',state.activeSheet);
+  fd.append('refs',[...state.selection].join(','));
+  const bold=$('#boldToggle').checked? 'true':null;
+  const fill=$('#fillColor').value||null, fc=$('#fontColor').value||null;
+  if(bold==null&&!fill&&!fc)return toast('Pick bold or a colour first');
+  fd.append('bold',bold||'');fd.append('fill',fill||'');fd.append('font_color',fc||'');
+  try{
+    await post(API+'/api/sheet/format',fd);
+    await loadGrid(state.activeSheet);
+    toast('Formatting applied (backed up + audited)');
+  }catch(e){toast('Format failed: '+e.message)}
+};
+$('#addCommentBtn').onclick=()=>openDialog(commentDialog());
+$('#gridrefresh').onclick=()=>loadGrid(state.activeSheet);
+$('#dlgrid').onclick=()=>window.open(API+'/api/download/workbook');
+$('#gridnewrow').onclick=async()=>{
+  // append an empty row via the chat path is overkill: use direct cell write at next row
+  const g=state.grid;if(!g)return;
+  const r=(g.max_row||1)+1;
+  const fd=new FormData();fd.append('sheet',state.activeSheet);fd.append('ref',`A${r}`);fd.append('value','');
+  try{await post(API+'/api/sheet/cell',fd);await loadGrid(state.activeSheet)}catch(e){toast(e.message)}
+};
+
+// ================= TOOL BUTTONS =================
+document.querySelectorAll('.toolbtn[data-tool]').forEach(b=>{
+  b.onclick=()=>{ const t=b.dataset.tool;
+    if(!state.grid)return toast('Upload a workbook first');
+    const dlg=TOOL_DIALOGS[t]; if(dlg)openDialog(dlg()); else toast('unknown tool');
+  };
+});
+function openDialog(node){
+  const z=$('#dlgzone');z.innerHTML='';const back=document.createElement('div');back.className='dlgback';
+  back.appendChild(node);z.appendChild(back);
+  back.onclick=e=>{if(e.target===back)closeDialog()};
+}
+function closeDialog(){$('#dlgzone').innerHTML=''}
+function dlgShell(title,sub,bodyNode,btns){
+  const d=document.createElement('div');d.className='dlg';
+  d.innerHTML=`<h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>`;
+  d.appendChild(bodyNode);
+  const b=document.createElement('div');b.className='btns';
+  (btns||[]).forEach(({label,cls,fn})=>{const bt=document.createElement('button');bt.className='btn '+(cls||'ghost');bt.textContent=label;bt.onclick=fn;b.appendChild(bt)});
+  d.appendChild(b);return d;
+}
+const selRangeStr=()=>selRange()||'';
+const selRefs=()=>[...state.selection];
+
+function commentDialog(){
+  const refs=selRefs();const ref=refs[0]||'A1';
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Cell</label><input id="cRef" value="${esc(ref)}"></div>
+    <div class="row"><label>Note</label><input id="cText" placeholder="e.g. verified with Ramesh on phone"></div>
+    <div class="sub">Right-click style comment; visible in the grid corner mark and in Excel.</div>`;
+  return dlgShell('Cell comment','Attach a note to a cell (feature 10)',body,[
+    {label:'Add comment',cls:'ok',fn:async()=>{
+      const fd=new FormData();fd.append('sheet',state.activeSheet);
+      fd.append('ref',$('#cRef').value.trim().toUpperCase());fd.append('text',$('#cText').value);
+      try{await post(API+'/api/sheet/comment',fd);closeDialog();await loadGrid(state.activeSheet);toast('Comment added')}catch(e){toast(e.message)}
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function colorDialog(){
+  const refs=selRefs();
+  const body=document.createElement('div');
+  const colors=[['FFD966','yellow'],['00B050','green'],['4472C4','blue'],['ED7D31','orange'],
+                ['FFC0CB','pink'],['A6A6A6','grey'],['FF0000','red'],['FFFFFF','white']];
+  body.innerHTML=`<div class="colorGrid">${colors.map(c=>`<div class="sw" data-c="${c[0]}" style="background:#${c[0]}" title="${c[1]}"></div>`).join('')}</div>
+    <div class="row"><label><input type="checkbox" id="cbBold"> also bold</label></div>
+    <div class="sub">${refs.length?`Colouring ${refs.length} selected cell(s).`:'Select cells in the grid, then pick a colour.'}</div>`;
+  let chosen=null;
+  body.querySelectorAll('.sw').forEach(s=>s.onclick=()=>{chosen=s.dataset.c;body.querySelectorAll('.sw').forEach(x=>x.style.outline='');s.style.outline='2px solid #fff'});
+  return dlgShell('Colour cells','Highlight a section, a row, or specific words (feature: colouring)',body,[
+    {label:'Apply colour',cls:'ok',fn:async()=>{
+      if(!refs.length)return toast('No cells selected');
+      if(!chosen)return toast('Pick a colour');
+      const fd=new FormData();fd.append('sheet',state.activeSheet);fd.append('refs',refs.join(','));
+      if($('#cbBold').checked)fd.append('bold','true');
+      fd.append('fill',chosen);
+      try{await post(API+'/api/sheet/format',fd);closeDialog();await loadGrid(state.activeSheet);toast('Colour applied')}catch(e){toast(e.message)}
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function fillDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Seed cells</label><input id="fSrc" value="${esc(selRangeStr()||'e.g. A2:A3')}" placeholder="A2:A3"></div>
+    <div class="sub">I detect the pattern (2,4 → 6,8 · Mon,Tue → Wed · dates) and propose the continuation — nothing is written until you approve.</div>`;
+  return dlgShell('Fill series','Fill handle: continue a data series (feature 1)',body,[
+    {label:'Propose fill',cls:'ok',fn:()=>{closeDialog();sendToolChat(`fill series ${$('#fSrc').value}`)}},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function customListDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="sub">Build a custom list from the selected cells, then reuse it anywhere (feature 2).</div>
+    <div class="row"><label>Source range</label><input id="clSrc" value="${esc(selRangeStr())}" placeholder="A2:A6"></div>
+    <div class="row"><label>List name</label><input id="clName" placeholder="e.g. weekdays-ta"></div>
+    <div class="row"><label>Fill to</label><input id="clTarget" placeholder="B1:B7"></div>`;
+  return dlgShell('Custom lists','Import a list once, fill it forever',body,[
+    {label:'Save list',cls:'ok',fn:async()=>{
+      const fd=new FormData();fd.append('sheet',state.activeSheet);
+      fd.append('range',$('#clSrc').value.trim());fd.append('name',$('#clName').value.trim());
+      try{const r=await post(API+'/api/sheet/customlists',fd);toast(`Saved list "${r.name}" (${r.items.length} items)`)}catch(e){toast(e.message)}
+    }},
+    {label:'Save + fill target',fn:async()=>{
+      const fd=new FormData();fd.append('sheet',state.activeSheet);
+      fd.append('range',$('#clSrc').value.trim());fd.append('name',$('#clName').value.trim());
+      try{
+        await post(API+'/api/sheet/customlists',fd);
+        closeDialog();
+        sendToolChat(`fill custom list ${$('#clName').value} into ${$('#clTarget').value}`);
+      }catch(e){toast(e.message)}
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function sortDialog(){
+  const body=document.createElement('div');
+  const cols=(state.grid?.cells||[]).filter(c=>c.r===state.grid?.header_row&&c.v).map(c=>c.v);
+  body.innerHTML=`<div class="row"><label>Column</label><select id="sCol">${cols.map(c=>`<option>${esc(c)}</option>`).join('')||'<option>Amount</option>'}</select></div>
+    <div class="row"><label>Order</label><select id="sDir"><option value="asc">Ascending</option><option value="desc">Descending</option></select></div>
+    <div class="sub">Whole rows move together (the integrity rule); headers stay.</div>`;
+  return dlgShell('Sort data','Sort rows by a column (feature 3)',body,[
+    {label:'Propose sort',cls:'ok',fn:()=>{const d=$('#sDir').value==='desc';closeDialog();sendToolChat(`sort by ${$('#sCol').value}${d?' descending':''}`)}},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function calcDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Function</label><select id="cFn">
+    <option>SUM</option><option>AVERAGE</option><option>COUNT</option><option>MAX</option><option>MIN</option><option>MEDIAN</option></select></div>
+    <div class="row"><label>Range</label><input id="cRange" value="${esc(selRangeStr())}" placeholder="B2:B10"></div>
+    <div class="row"><label>Result at</label><input id="cTarget" placeholder="e.g. B12 (blank = below range)"></div>`;
+  return dlgShell('Perform calculations','Autosum / average etc. — a real Excel formula (feature 8)',body,[
+    {label:'Propose formula',cls:'ok',fn:()=>{
+      const t=$('#cTarget').value?` into ${$('#cTarget').value}`:'';
+      closeDialog();sendToolChat(`${$('#cFn').value.toLowerCase()} of ${$('#cRange').value}${t}`);
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function whatIfDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Cell</label><input id="wRef" value="${esc(selRefs()[0]||'B2')}"></div>
+    <div class="row"><label>Try value</label><input id="wVal" placeholder="e.g. 20000"></div>
+    <div class="sub">What-if: I show the scenario before anything is written. Formulas in the sheet recompute when Excel next opens it.</div>`;
+  return dlgShell('What-if analysis','Try a value and see the scenario (feature 9)',body,[
+    {label:'Show scenario',cls:'ok',fn:()=>{const r=$('#wRef').value,v=$('#wVal').value;closeDialog();sendToolChat(`what if ${r} were ${v}`)}},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function copyDialog(){
+  const body=document.createElement('div');
+  const sheets=(state.grid?.sheets||[]).map(s=>`<option>${esc(s)}</option>`).join('');
+  body.innerHTML=`<div class="row"><label>Copy range</label><input id="cpSrc" value="${esc(selRangeStr()||'A1:D4')}"></div>
+    <div class="row"><label>To sheet</label><select id="cpSheet">${sheets}</select></div>
+    <div class="row"><label>At cell</label><input id="cpAt" value="A1"></div>
+    <div class="sub">Values + labels, ready to paste into Word or another sheet (features 4 & 6).</div>`;
+  return dlgShell('Copy data','Copy a range into another sheet for export',body,[
+    {label:'Propose copy',cls:'ok',fn:()=>{closeDialog();sendToolChat(`copy ${$('#cpSrc').value} to ${$('#cpSheet').value} at ${$('#cpAt').value}`)}},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function chartDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Values</label><input id="chVal" value="${esc(selRangeStr()||'D2:D10')}" placeholder="D2:D10"></div>
+    <div class="row"><label>Type</label><select id="chKind"><option>bar</option><option>line</option><option>pie</option></select></div>
+    <div class="row"><label>Title</label><input id="chTitle" placeholder="e.g. Amounts by invoice"></div>
+    <div class="sub">Labels come from the column left of the values. The chart is embedded in the sheet; export it as PNG afterwards.</div>`;
+  return dlgShell('Create chart','Bar / line / pie chart in the sheet (feature 5)',body,[
+    {label:'Propose chart',cls:'ok',fn:()=>{closeDialog();sendToolChat(`make a ${$('#chKind').value} chart of ${$('#chVal').value} titled ${$('#chTitle').value||'chart'}`)}},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function chartExportDialog(){
+  const body=document.createElement('div');
+  const sheets=(state.grid?.sheets||[]).map(s=>`<option>${esc(s)}</option>`).join('');
+  body.innerHTML=`<div class="row"><label>Sheet</label><select id="ceSheet">${sheets}</select></div>
+    <div class="row"><label>Chart #</label><input id="ceIdx" type="number" value="0" min="0"></div>
+    <div class="sub">Renders the embedded chart to a PNG you can download (feature 6).</div>`;
+  return dlgShell('Export chart as PNG','Chart → image for documents & WhatsApp',body,[
+    {label:'Export PNG',cls:'ok',fn:async()=>{
+      const fd=new FormData();fd.append('sheet',$('#ceSheet').value);fd.append('chart_index',$('#ceIdx').value);
+      try{
+        const r=await fetch(API+'/api/sheet/chart/export',{method:'POST',body:fd});
+        if(!r.ok)throw new Error((await r.json()).detail||r.statusText);
+        const url=URL.createObjectURL(await r.blob());
+        const a=document.createElement('a');a.href=url;a.download='chart.png';a.click();
+        closeDialog();toast('Chart PNG downloaded');
+      }catch(e){toast(e.message)}
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+function graphicsDialog(){
+  const body=document.createElement('div');
+  body.innerHTML=`<div class="row"><label>Picture</label><input type="file" id="gFile" accept="image/*"></div>
+    <div class="row"><label>Anchor</label><input id="gAnchor" value="${esc(selRefs()[0]||'E2')}"></div>
+    <div class="sub">Inserts the picture into the sheet at the anchor cell (feature 7). The file is uploaded first.</div>`;
+  return dlgShell('Insert picture','Add graphics to the sheet',body,[
+    {label:'Insert',cls:'ok',fn:async()=>{
+      const f=$('#gFile').files[0];if(!f)return toast('Choose a picture file');
+      const fd=new FormData();fd.append('file',f);
+      try{
+        const up=await post(API+'/api/documents/upload',fd);
+        const fd2=new FormData();fd2.append('sheet',state.activeSheet);
+        fd2.append('anchor',$('#gAnchor').value);
+        fd2.append('image_path',up.doc_id);
+        fd2.append('tool','graphics');
+        await post(API+'/api/sheet/tools/direct',new FormData()); // placeholder; real call below
+      }catch(e){}
+      // simpler: send as chat with the path attached through the doc id
+      const anchor=$('#gAnchor').value;
+      const fd3=new FormData();
+      fd3.append('message',`insert picture at ${anchor}`);
+      fd3.append('sheet',state.activeSheet);
+      fd3.append('refs',selRefs().join(','));
+      try{
+        const r=await post(API+'/api/sheet/tools/run',fd3);
+        closeDialog();handleToolResponse(r,'insert picture');
+      }catch(e){toast(e.message)}
+    }},
+    {label:'Cancel',fn:closeDialog}]);
+}
+const TOOL_DIALOGS={
+  fill_series:fillDialog, custom_list:customListDialog, sort:sortDialog,
+  copy:copyDialog, chart:chartDialog, chart_export:chartExportDialog,
+  graphics:graphicsDialog, calculate:calcDialog, what_if:whatIfDialog,
+  comment:commentDialog, color:colorDialog
+};
+
+// chat: normal pipeline; tool phrases go through the tool router
+$('#chatform2').onsubmit=async e=>{
+  e.preventDefault();
+  const text=$('#chatinput').value.trim();if(!text)return;
+  $('#chatinput').value='';userSay(text);
+  if(looksLikeTool(text)){
+    await sendToolChat(text,true);
+  } else {
+    await sendNormal(text);
+  }
+};
+function looksLikeTool(t){
+  return /\b(fill|sort|series|custom list|chart|sum|total|average|avg|count|max|min|median|comment|note|colou?r|highlight|what.?if|scenario|copy)\b/i.test(t);
+}
+async function sendToolChat(text,echo){
+  if(echo===undefined)echo=false;
+  const fd=new FormData();
+  fd.append('message',text);
+  fd.append('sheet',state.activeSheet||'');
+  fd.append('refs',selRefs().join(','));
+  fd.append('range',selRange()||'');
+  try{
+    const r=await post(API+'/api/sheet/tools/run',fd);
+    handleToolResponse(r,text);
+  }catch(err){toast('Tool failed: '+err.message)}
+}
+async function sendNormal(text){
+  const ids=state.docs.map(d=>d.id).join(',');
+  const fd=new FormData();fd.append('message',text);fd.append('doc_ids',ids);fd.append('run','true');
+  try{
+    const r=await post(API+'/api/chat',fd);
+    if(r.type==='clarification'){
+      say(r.question||'Could you rephrase that?',`clarification · language: ${r.language||'?'}`);
+    }else if(r.type==='task'){
+      say(`Understood. ${r.task.intent.value}${r.task.target_worksheet?' → sheet “'+r.task.target_worksheet+'”':''}. Attach a document or upload the workbook to proceed.`,'instruction interpretation');
+    }else if(r.type==='preview'){
+      state.lastPreview=r;
+      renderPreview(r);
+      const n=r.preview.operations.length;
+      say(`I prepared ${n} proposed operation(s). Review them below — nothing is written until you approve.`, 'pipeline steps 1–13 complete');
+    }
+  }catch(err){toast('Chat failed: '+err.message)}
+}
+function handleToolResponse(r,original){
+  if(r.type==='clarification'){
+    say(r.question||'Could you rephrase that?',`sheet tool · language: ${r.language||'?'}`);
+    return;
+  }
+  if(r.type==='whatif'){
+    say(`What-if scenario (nothing written yet):\n${r.scenario.changes.map(c=>`  ${c.ref}: ${c.current} → ${c.scenario}`).join('\n')}\n${r.scenario.note||''}`,'scenario preview');
+    // offer to apply via chat
+    return;
+  }
+  if(r.type==='tool_preview'){
+    state.lastPreview={task_id:r.task_id,tool:r.tool,preview:r.preview,approval_token:r.approval_token};
+    renderToolPreview(r,original);
+    say(`Tool ready: ${r.tool}. Review the proposal below — approve to write.`, 'sheet tool preview');
+  }
+}
+function renderToolPreview(r,original){
+  const z=$('#previewzone');z.innerHTML='';
+  const box=document.createElement('div');box.className='up';
+  const p=r.preview;
+  box.innerHTML=`<div class="t">TOOL PROPOSAL — ${esc(r.tool)} · nothing written yet</div>
+    <div class="toolpreview" id="tops"></div>
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <button class="btn ok" id="tApp">Approve &amp; apply</button>
+      <button class="btn bad" id="tRej">Reject</button>
+    </div>
+    <div id="tRes" style="margin-top:8px"></div>`;
+  z.appendChild(box);
+  const tp=box.querySelector('#tops');
+  (p.operations||[]).forEach(op=>{
+    const d=document.createElement('details');d.open=true;
+    const rows=(op.values||[]).map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(String(v.value??''))}</td><td><span class="status-pill ${v.status}">${v.status}</span></td></tr>`).join('');
+    const params=Object.entries(op.params||{}).filter(([k])=>!['new_order'].includes(k)).map(([k,v])=>`<div><code>${esc(k)}</code> = ${esc(JSON.stringify(v)?.slice(0,140))}</div>`).join('');
+    d.innerHTML=`<summary>${op.op_type} → ${esc(op.worksheet||'')}${op.note?' · '+esc(op.note):''}</summary>
+      <div class="body">${rows?`<table><tr><th>Cell</th><th>Value</th><th>Status</th></tr>${rows}</table>`:''}${params}</div>`;
+    tp.appendChild(d);
+  });
+  box.querySelector('#tApp').onclick=async()=>{
+    const fd=new FormData();fd.append('token',r.approval_token);
+    try{
+      const res=await post(API+`/api/sheet/tools/${r.task_id}/approve`,fd);
+      if(res.success){
+        box.querySelector('#tRes').innerHTML=`<div class="callout ok">✅ Applied &amp; verified (${res.executed_ops.length} op(s)). Backup kept.</div>`;
+        say('Applied and verified. Grid refreshed.','sheet tool execution');
+        await loadGrid(state.activeSheet);loadHistory();
+      }else{
+        box.querySelector('#tRes').innerHTML=`<div class="callout bad">${esc(res.message||'failed')}</div>`;
+      }
+      loadHistory();
+    }catch(e){toast('Approval failed: '+e.message)}
+  };
+  box.querySelector('#tRej').onclick=async()=>{
+    await post(API+`/api/sheet/tools/${r.task_id}/reject`,new FormData());
+    say('Rejected. Nothing was written.','audit: tool_preview_rejected');
+    z.innerHTML='';loadHistory();
+  };
+}
+
+// ---------- PREVIEW / REVIEW UI (document pipeline) ----------
+function renderPreview(r){
+  const z=$('#previewzone');z.innerHTML='';
+  const p=r.preview;
+  const box=document.createElement('div');box.className='up';
+  const warn=p.warnings||[];
+  box.innerHTML=`<div class="t">PROPOSED CHANGES — nothing written yet</div>
+    ${warn.map(w=>`<div class="callout">${esc(w)}</div>`).join('')}
+    ${p.summary.destination_sheet?`<div class="callout ok">Destination sheet: <b>${esc(p.summary.destination_sheet)}</b></div>`:`<div class="callout bad">No destination sheet resolved — the instruction did not name one that exists, and none was inferred. I will not guess.</div>`}
+    <div class="ops" id="ops"></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn ok" id="approve">Approve &amp; write</button>
+      <button class="btn bad" id="reject">Reject</button>
+    </div>
+    <div id="verify" style="margin-top:10px"></div>`;
+  z.appendChild(box);
+  const ops=box.querySelector('#ops');
+  (p.operations||[]).forEach(op=>{
+    const d=document.createElement('details');d.open=true;
+    const rows=op.values.map(v=>`
+      <tr class="${['missing','unreadable','ambiguous','conflict'].includes(v.status)?'flag':''}">
+        <td>${esc(v.name)}</td><td>${esc(String(v.value??''))}</td>
+        <td><span class="status-pill ${v.status}">${v.status}</span></td>
+        <td><span class="raw">${esc(v.raw_text||'')}</span></td>
+        <td class="evidence">${v.source_file?`${esc(v.source_file)}${v.source_text?'<br><span class="q">“'+esc(v.source_text)+'”</span>':''}${v.ocr_confidence!=null?'<br>conf '+v.ocr_confidence:''}`:'—'}</td>
+      </tr>`).join('');
+    d.innerHTML=`<summary>${op.op_type} → ${esc(op.worksheet||'')} · ${op.values.length} fields</summary>
+      <div class="body"><table><tr><th>Field</th><th>Value → Excel</th><th>Status</th><th>Raw text</th><th>Source evidence</th></tr>${rows}</table></div>`;
+    ops.appendChild(d);
+  });
+  if(!p.operations.length){ops.innerHTML='<div class="callout">No writable operations: fields are missing, unmapped, or need review.</div>'}
+  box.querySelector('#approve').onclick=()=>approveDoc(r);
+  box.querySelector('#reject').onclick=async()=>{
+    await post(API+`/api/preview/${r.task_id}/reject`,new FormData());
+    say('Rejected. Nothing was written.','audit: preview_rejected');
+    z.innerHTML='';loadHistory();
+  };
+}
+async function approveDoc(r){
+  const fd=new FormData();fd.append('token',r.preview.approval_token);
+  try{
+    const res=await post(API+`/api/preview/${r.task_id}/approve`,fd);
+    const v=$('#verify');
+    if(res.success){
+      v.innerHTML=`<div class="callout ok">✅ Written &amp; verified (${res.executed_ops.length} operations). Read-back matched expectations.</div>`;
+      say('Applied and verified. Grid refreshed.','execution steps 14–17');
+      await loadGrid(state.activeSheet);
+    }else if(res.rolled_back){
+      v.innerHTML=`<div class="callout bad">⚠ Write failed midway — workbook restored from backup. ${esc(res.message)}</div>`;
+    }else{
+      v.innerHTML=`<div class="callout bad">${esc(res.message||'execution failed')}</div>`;
+    }
+    loadHistory();
+  }catch(e){toast('Approval failed: '+e.message)}
+}
+
+// voice
+let mediaRec=null,chunks=[];
+$('#mic').onclick=async()=>{
+  if(mediaRec&&mediaRec.state==='recording'){mediaRec.stop();return}
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    mediaRec=new MediaRecorder(stream);chunks=[];
+    mediaRec.ondataavailable=e=>chunks.push(e.data);
+    mediaRec.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      $('#mic').classList.remove('rec');
+      const blob=new Blob(chunks,{type:mediaRec.mimeType||'audio/webm'});
+      const fd=new FormData();fd.append('file',new File([blob],'voice.webm',{type:blob.type}));
+      try{
+        const r=await post(API+'/api/voice/transcribe',fd);
+        userSay('🎙 '+r.transcript);
+        say(`I heard (language: ${r.detected_language}): “${r.transcript}”. Interpreted as: ${r.task.intent}${r.task.clarification_needed?' — needs clarification':''}.`,'ASR + interpretation');
+        $('#chatinput').value=r.transcript;
+        loadHistory();
+      }catch(e){toast('Voice failed: '+e.message)}
+    };
+    mediaRec.start();$('#mic').classList.add('rec');toast('Recording… click again to stop');
+  }catch(e){toast('Microphone unavailable: '+e.message)}
+};
+
+// history
+async function loadHistory(){
+  try{
+    const [previews,audit]=await Promise.all([get(API+'/api/previews'),get(API+'/api/history/audit')]);
+    const z=$('#histzone');
+    z.innerHTML='<h2 style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:8px 0">Previews</h2>';
+    previews.slice(0,20).forEach(p=>{
+      const d=document.createElement('div');d.className='hist';
+      const c={pending_approval:'warn',executed:'ok',rejected:'bad',stale:'bad'}[p.status]||'';
+      d.innerHTML=`<b>${esc(p.task_id.slice(0,12))}</b> <span class="tag ${c}">${esc(p.status)}</span> · ${p.n_operations} ops<br><span>${new Date(p.created_at).toLocaleString()}</span>`;
+      z.appendChild(d);
+    });
+    z.innerHTML+='<h2 style="font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 0 8px">Audit log</h2>';
+    audit.slice(0,30).forEach(a=>{
+      const d=document.createElement('div');d.className='hist';
+      d.innerHTML=`<b>${esc(a.event)}</b> <span>${new Date(a.ts).toLocaleTimeString()}</span>`;
+      z.appendChild(d);
+    });
+  }catch{}
+}
+loadHistory();
+loadGrid();
+</script>
+</body>
+</html>
